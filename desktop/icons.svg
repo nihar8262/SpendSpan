@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" style="display:none">
+  <symbol id="share" viewBox="0 0 24 24"><path d="m16 3 4 4-4 4M20 7H4m4 14-4-4 4-4m-4 4h16"/></symbol>
+  <symbol id="downloads" viewBox="0 0 24 24"><path d="M12 3v12m-4-4 4 4 4-4M4 17v3h16v-3"/></symbol>
+  <symbol id="history" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7M3 3v4h4m5 0v5l3 2"/></symbol>
+  <symbol id="devices" viewBox="0 0 24 24"><rect x="2" y="4" width="14" height="12" rx="2"/><path d="M7 20h5m-2-4v4"/><rect x="17" y="9" width="5" height="11" rx="1"/></symbol>
+  <symbol id="laptop" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="12" rx="2"/><path d="M2 19h20l-2-3H4l-2 3Z"/></symbol>
+  <symbol id="phone" viewBox="0 0 24 24"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/></symbol>
+  <symbol id="settings" viewBox="0 0 24 24"><path d="M12 3.5 14 5l2.5-.5 1 2.3 2.4 1-.5 2.5 1.5 2-1.5 2 .5 2.5-2.4 1-1 2.3-2.5-.5-2 1.5-2-1.5-2.5.5-1-2.3-2.4-1 .5-2.5-1.5-2 1.5-2-.5-2.5 2.4-1 1-2.3L10 5z"/><circle cx="12" cy="12" r="3"/></symbol>
+  <symbol id="guide" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 0 1 5 0c0 2-2.5 2-2.5 4m0 3h.01"/></symbol>
+</svg>

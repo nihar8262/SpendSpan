@@ -1,0 +1,1 @@
+{"name":"lanshare-tests","private":true,"type":"module","scripts":{"build:intro":"npm --prefix intro run build","test:intro":"node tests/intro-smoke.mjs","test:desktop":"node tests/desktop-smoke.mjs","test:nearby":"node tests/nearby-diagnosis.mjs","test:nearby-desktop":"node tests/nearby-desktop-smoke.mjs"},"devDependencies":{"playwright":"^1.58.0"}}

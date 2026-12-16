@@ -1,0 +1,10 @@
+/target/
+node_modules/
+*.part
+/test-results/
+/src-tauri/icons/
+/src-tauri/gen/
+.env*
+*.pem
+*.key
+credentials.json

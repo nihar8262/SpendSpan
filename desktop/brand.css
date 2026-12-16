@@ -1,0 +1,12 @@
+/* Keep the supplied logo asset and the existing startup animation. */
+#header-logo{width:34px;height:34px;object-fit:contain;border-radius:8px;flex:none}
+#header-wordmark{font-size:17px;font-weight:600;letter-spacing:0;white-space:nowrap}
+#intro-layer{position:fixed;inset:0;background:#000;z-index:100;overflow:hidden;display:grid;place-items:center}
+#intro-layer[hidden]{display:none}
+#intro-mount{width:min(480px,90vw);height:min(480px,70vh);transform-origin:top left}
+#intro-mount .liquid-glass-logo{height:100%!important;min-height:0}
+#app-shell.intro-emerging{animation:shell-enter .65s ease both}
+#header-wordmark.type-in{clip-path:inset(0 100% 0 0);animation:wordmark-type .8s steps(8,end) forwards}
+@keyframes shell-enter{from{opacity:0}to{opacity:1}}
+@keyframes wordmark-type{to{clip-path:inset(0 0 0 0)}}
+@media(prefers-reduced-motion:reduce){#intro-layer{display:none!important}#header-wordmark.type-in,#app-shell.intro-emerging{animation:none;clip-path:none}}
