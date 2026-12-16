@@ -74,7 +74,7 @@ $('#view-guide .steps li:nth-child(2)').textContent='The app becomes available o
 $('#view-guide .steps li:nth-child(3)').textContent='For another laptop, open Nearby laptops and click Connect, then select its name in the map and compare the security code; for phones, create a QR when needed';
 $('#view-guide .steps li:nth-child(4)').textContent='On a connected laptop, choose Send files, Send folder, or Receive files; for a phone, use its browser page';
 $('#view-guide .card .hint').textContent='Stop sharing files to clear the selection without disconnecting paired devices. Use Disconnect devices from this laptop to revoke their access.';
-const releaseNotes=$('#view-guide .release');const releaseHeading=document.createElement('h4');releaseHeading.textContent='Version 0.1.15 test build';const releaseText=document.createElement('p');releaseText.textContent='Nearby now reports the advertised address and whether announcements were received, resolved, or rejected. Starting Nearby also surfaces advertisement failures. Physical two-laptop testing is still required to identify network-specific causes.';releaseNotes.prepend(releaseHeading,releaseText);
+const releaseNotes=$('#view-guide .release');const releaseHeading=document.createElement('h4');releaseHeading.textContent='Version 1.0.0';const releaseText=document.createElement('p');releaseText.textContent='First public Windows release with the refreshed SendSpan design, two-way laptop sharing, phone browser access, transfer controls, and Nearby diagnostics. Check the website for release notes and downloads.';releaseNotes.prepend(releaseHeading,releaseText);
 function deviceIcon(kind){const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.classList.add('device-icon');svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');const use=document.createElementNS('http://www.w3.org/2000/svg','use');use.setAttribute('href',`icons.svg#${kind}`);svg.append(use);return svg;}
 const localDevice=$('.local-device');localDevice.replaceChildren(deviceIcon('laptop'));
 const localName=document.createElement('span');localName.id='local-name';localName.textContent='This laptop';
@@ -163,8 +163,8 @@ async function rebind(address,nextReceive){
   $('#status').textContent=result.discovery_warning?`Connection restarted; nearby discovery unavailable: ${result.discovery_warning}`:'Connection restarted. Previous devices must pair again.';
 }
 applyNetwork.addEventListener('click',async()=>{if(running&&!confirm('Changing the network address disconnects all devices. Continue?'))return;applyNetwork.disabled=true;networkStatus.textContent='Applying network address…';try{await rebind($('#address').value.trim(),receive);networkStatus.textContent=$('#status').textContent;}catch(error){networkStatus.textContent=String(error);$('#status').textContent=String(error);}finally{applyNetwork.disabled=false;controls();}});
-$('#view-settings .card:last-child .technical').textContent='Version 0.1.15 test build';
-$('footer span:last-child').textContent='SendSpan · 0.1.15';
+$('#view-settings .card:last-child .technical').textContent='Version 1.0.0';
+$('footer span:last-child').textContent='SendSpan · 1.0.0';
 for(const button of document.querySelectorAll('.nav')){const span=button.querySelector('span[aria-hidden]');if(!span)continue;const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');const use=document.createElementNS('http://www.w3.org/2000/svg','use');use.setAttribute('href',`icons.svg#${button.dataset.view}`);svg.append(use);span.replaceChildren(svg);}
 const HISTORY_KEY='lanshare.transfer-history.v1';
 let historyItems=[];

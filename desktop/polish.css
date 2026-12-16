@@ -173,3 +173,68 @@ button:not(.secondary):not(.text-button):not(.nav):hover:not(:disabled){box-shad
 .device-name-form button{min-height:40px}
 @media(max-width:680px){.nearby-map{height:200px}.device-name-form{grid-template-columns:1fr}.device-name-form button{justify-self:start}}
 @media(prefers-reduced-motion:reduce){.nearby-map::before,.nearby-map::after,.nearby-orbit,.nearby-marker{animation:none!important}}
+
+/* SendSpan website palette: dark network workspace, with blue at connection points.
+   Visual polish only; the bubble controls and logo entrance remain unchanged.
+   Design pass informed by unslop by @heydamir (CC BY 4.0). */
+:root{
+  --bg:#070b15;
+  --sidebar:#090e19;
+  --surface:#101827;
+  --raised:#172238;
+  --hover:#1b2a44;
+  --border:#26354d;
+  --text:#f4f7ff;
+  --secondary:#b4c2da;
+  --muted:#8799b7;
+  --sky:#517df5;
+  --sky-strong:#7fa5ff;
+}
+body{background:var(--bg)}
+.sidebar{background:var(--sidebar);border-right-color:#1d2a3e}
+.workspace-scroll{background:#080d19}
+.nav{color:#a8b7d0}
+.nav:hover:not(:disabled){background:#15233b;color:var(--text)}
+.nav.active{background:#172b50;border-color:#355ca8;color:#dbe7ff}
+.nav.active svg{color:#9cbbff}
+.local-device{border-top-color:#26354d;color:#dce5f8}
+.page-heading h2{color:#f6f8ff;letter-spacing:-.025em}
+.page-heading p{color:#9eafc9}
+.card{background:var(--surface);border-color:var(--border)}
+.card h3,.activity-heading h3{color:#f3f6ff}
+.drop-zone{background:#0b1425;border-color:#375687}
+.drop-zone:hover{border-color:#739af6;background:#101d35}
+.drop-symbol{color:#a8c1ff}
+.phone-connect-visual{background:#0b1425;border-color:#30486f}
+.ring{border-color:#36588e}
+.ring-three{border-color:#547bc1}
+.device-center,.device-satellite{background:#1a2e56;border-color:#5c86db;color:#c2d4ff}
+.nearby-map{background:radial-gradient(circle at 50% 50%,#173eaa 0,#102454 35%,#0a1428 75%);border-color:#36558c}
+.nearby-map::before,.nearby-map::after{border-color:rgb(138 174 255 / .26)}
+.nearby-orbit{border-color:rgb(144 171 231 / .20)}
+.nearby-map-center{background:#234bb8;border-color:#86a8ff;color:#f4f7ff}
+.nearby-marker{background:#172e60;border-color:#6288d9;color:#e5edff}
+.nearby-marker:hover{background:#234282;border-color:#a2bdff}
+.nearby-marker:focus-visible{outline-color:#a2bdff}
+.hub-tabs{background:#0d1729;border-color:#2c3e5b}
+.hub-tabs button[aria-selected=true]{background:#dce7ff!important;color:#102349!important}
+#badge{background:#142442;border-color:#345795;color:#d9e6ff}
+#badge.is-active::before{background:#83a8ff}
+.history-summary span{background:#16233a;border-color:#30415f;color:#e8efff}
+#history li.history-sent{border-left-color:#7fa5ff;background:rgb(79 124 230 / .10)}
+#history li.history-sent .history-direction{color:#abc3ff}
+.technical{color:#b6c5df}
+.advanced-body{border-top-color:#293a55}
+input:not([type=checkbox]),select,#view-history .toolbar input[type=search],#view-history .toolbar select{background-color:#111d31;border-color:#344966;color:var(--text)}
+input[type=checkbox]{accent-color:#6f95f7}
+button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible,a:focus-visible{outline-color:#9fbaff}
+button:not(.secondary):not(.text-button):not(.nav){background-color:#507cf4;color:#fff;border-color:rgb(171 196 255 / .45)}
+button:not(.secondary):not(.text-button):not(.nav):hover:not(:disabled){background-color:#668cf8}
+button.secondary:not(.nav){background:linear-gradient(150deg,#203459,#15223b);border-color:rgb(125 159 231 / .28);color:#e8efff}
+button.secondary:not(.nav):hover:not(:disabled){background:linear-gradient(150deg,#294677,#1c3051)}
+.outgoing-item{background:#111e34;border-color:#2d4265}
+.outgoing-item progress,.remote-progress{accent-color:#6f95f7}
+.outgoing-label span{color:#b8c7e1}
+.receive-prompt{background:#101c31;border-color:#5074bb}
+.receive-prompt::backdrop{background:rgb(3 8 19 / .78)}
+footer{border-top-color:#1d2a3e;background:#080d18}

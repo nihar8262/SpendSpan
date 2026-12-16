@@ -51,3 +51,34 @@ button:active:not(:disabled),.download-all:active{transform:scale(.975)}
 .progress-controls progress{margin:0}
 .progress-controls .transfer-icon{width:32px;height:32px;min-height:32px;padding:0;border-radius:50%;font-size:16px;line-height:1}
 @media(max-width:480px){#send-list li{grid-template-columns:28px minmax(0,1fr)}#send-list small{grid-column:2}.file-list .file-row>a{grid-template-columns:28px minmax(0,1fr)}.file-list .file-row small{grid-column:2}}
+
+/* Website-aligned palette. Bubble geometry and lightweight material stay intact.
+   Design pass informed by unslop by @heydamir (CC BY 4.0). */
+:root{--bg:#070b15;--surface:#101827;--raised:#172238;--border:#283a57;--text:#f4f7ff;--secondary:#b4c2da;--muted:#8799b7;--sky:#517df5;--sky-strong:#7fa5ff}
+body{background:var(--bg)}
+.phone-shell{background:#080d19}
+.topbar{border-bottom-color:#273956}
+.brand h1{color:#f6f8ff}
+.secure-mark{background:#142442;border-color:#345795;color:#d8e6ff}
+.session-status{color:#a9bbd8}
+.tabs{background:#0e182a;border-color:#293d60}
+.tabs .nav{color:#aebfda}
+.tabs .nav.active{background:#1b376d;color:#e4edff}
+.tabs .nav:hover:not(:disabled){background:#1b2e50}
+.page-heading h2{color:#f6f8ff;letter-spacing:-.025em}
+.panel{background:var(--surface);border-color:var(--border)}
+.panel h3{color:#f2f6ff}
+.file-list li{border-color:#283a57}
+.file-list a:hover{color:#b2c9ff}
+.file-number{border-color:#3b5686;color:#b0c6f7}
+.folder-row>details>summary::before,.steps li::marker{color:#8eaeff}
+.progress-panel{background:#14213a;border-color:#38517d}
+progress{accent-color:#7399ff}
+.progress-panel[data-state=complete]{background:#112b25;border-color:#388a68}
+.progress-panel[data-state=complete] progress{accent-color:#49c890}
+button:not(.secondary):not(.nav),.download-all{background-color:#507cf4;color:#fff;border-color:rgb(171 196 255 / .45)}
+button:not(.secondary):not(.nav):hover:not(:disabled),.download-all:hover{background-color:#668cf8}
+.secondary,input[type=file]::file-selector-button{background-color:#1b2b49;border-color:#4a6594;color:#e8efff}
+.secondary:hover:not(:disabled){background-color:#253c63}
+button:focus-visible,a:focus-visible,input:focus-visible{outline-color:#a7c0ff}
+footer{border-top-color:#273956}

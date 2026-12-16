@@ -163,3 +163,8 @@ These checks require the user's laptop/phone network and have not been simulated
 ## Limits of automated verification
 
 Mobile viewport tests cover browser layout and protocol flows, not QR camera scanning, Wi-Fi isolation, firewall consent, iOS background suspension or platform file-picker behavior. Native picker dialogs require a manual check if the Windows automation helper is unavailable. This session's native automation helper failed with CreateProcessWithLogonW error 1920; WebView automation provides an independent UI test path.
+## SendSpan 1.0.0 release candidate (16 December 2026)
+
+The core suite passed 9 unit tests and 11 HTTPS integration tests (one manual throughput test remains ignored). The desktop/phone UI smoke test passed, including consecutive Chrome downloads. The optimized Windows MSI built successfully at `target/release/bundle/msi/SendSpan_1.0.0_x64_en-US.msi` (8,273,920 bytes; SHA-256 `1E994CA7F75444F784F04981DB38EE3871CDA70B46B24C2D430886FB03BBADB4`). The executable reports Windows product version 1.0.0 and the MSI is unsigned. Physical installation, upgrade from an older MSI, two-laptop discovery, Android transfers, and sustained large-file performance are not covered by these automated checks. The user reported a successful v0.1.15-to-v0.1.12 transfer, which is a useful observation but not a blanket compatibility guarantee.
+
+The 1.0.0 installer is unsigned, does not bundle WebView2 Runtime, and does not auto-update. Publish the MSI as a GitHub Release asset, not in Git. The latest release information belongs at https://spend-span-web.vercel.app/.

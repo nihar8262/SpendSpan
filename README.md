@@ -1,5 +1,7 @@
 # SendSpan (LanShare core)
 
+The v1.0.0 Windows x64 release candidate is being prepared. Installers belong in GitHub Releases, not in this repository. See [v1.0.0 release notes](RELEASE_NOTES_v1.0.0.md) and [testing status](TESTING.md). The MSI is unsigned, requires WebView2 Runtime, and does not auto-update.
+
 Update information and available versions: https://spend-span-web.vercel.app/
 
 The 0.1.15 test installer adds Nearby discovery diagnostics and surfaces advertisement failures. It also includes the 0.1.14 phone-download queuing, expandable shared-folder trees, compact phone upload controls, and History redesign. See [TESTING.md](TESTING.md) for verification status; physical-device testing is still required.
