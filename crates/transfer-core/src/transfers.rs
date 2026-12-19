@@ -561,6 +561,59 @@ pub(super) async fn download(
 #[derive(Deserialize)]
 pub(super) struct ArchiveQuery {
     prefix: Option<String>,
+    ids: Option<String>,
+    name: Option<String>,
+}
+fn archive_entries(shared: &SharedSet, query: &ArchiveQuery) -> ApiResult<Vec<SharedFile>> {
+    if query.prefix.is_some() && query.ids.is_some() {
+        return Err((StatusCode::BAD_REQUEST, "Choose a folder or selected files"));
+    }
+    if let Some(ids) = &query.ids {
+        if ids.len() > 64 * 37 {
+            return Err((StatusCode::BAD_REQUEST, "Select at most 64 files"));
+        }
+        let wanted: Vec<&str> = ids.split(',').collect();
+        if wanted.is_empty() || wanted.len() > 64 || wanted.iter().any(|id| uuid::Uuid::parse_str(id).is_err()) {
+            return Err((StatusCode::BAD_REQUEST, "Select 1 to 64 valid files"));
+        }
+        let unique: std::collections::HashSet<_> = wanted.iter().copied().collect();
+        if unique.len() != wanted.len() {
+            return Err((StatusCode::BAD_REQUEST, "Duplicate file selection"));
+        }
+        let entries: Vec<_> = shared.files.iter().filter(|entry| unique.contains(entry.id.as_str())).cloned().collect();
+        if entries.len() != unique.len() {
+            return Err((StatusCode::NOT_FOUND, "A selected file is no longer shared; refresh the list"));
+        }
+        return Ok(entries);
+    }
+    Ok(shared.files.iter().filter(|entry| query.prefix.as_ref().is_none_or(|prefix| entry.name.starts_with(&format!("{prefix}/")))).cloned().collect())
+}
+fn archive_filename(query: &ArchiveQuery, entries: &[SharedFile]) -> ApiResult<String> {
+    let default_name = if entries.len()==1 {
+        let filename = entries[0].name.rsplit('/').next().unwrap_or("SendSpan");
+        format!("{}.zip", filename.rsplit_once('.').map(|(stem, _)| stem).unwrap_or(filename))
+    } else { "SendSpan-files.zip".into() };
+    let name = query.name.as_deref().filter(|name| !name.trim().is_empty())
+        .map(|name| if name.to_ascii_lowercase().ends_with(".zip") { name.to_owned() } else { format!("{name}.zip") })
+        .unwrap_or(default_name);
+    if !files::safe_name(&name) { return Err((StatusCode::BAD_REQUEST, "Invalid ZIP filename")); }
+    Ok(name)
+}
+#[cfg(test)]
+mod archive_selection_tests {
+    use super::*;
+    #[test]
+    fn selected_archive_rejects_unknown_and_duplicate_ids() {
+        let id = uuid::Uuid::new_v4().to_string();
+        let shared = SharedSet { files: vec![SharedFile { id: id.clone(), name: "a.txt".into(), size: 1, path: PathBuf::from("a.txt") }], _pins: vec![] };
+        let selected = archive_entries(&shared, &ArchiveQuery { prefix: None, ids: Some(id.clone()), name: None }).unwrap();
+        assert_eq!(selected.len(), 1);
+        assert_eq!(archive_filename(&ArchiveQuery { prefix: None, ids: None, name: None }, &selected).unwrap(), "a.zip");
+        assert_eq!(archive_filename(&ArchiveQuery { prefix: None, ids: None, name: Some("My movies".into()) }, &selected).unwrap(), "My movies.zip");
+        assert_eq!(archive_filename(&ArchiveQuery { prefix: None, ids: None, name: Some("../bad".into()) }, &selected).err().unwrap().0, StatusCode::BAD_REQUEST);
+        assert_eq!(archive_entries(&shared, &ArchiveQuery { prefix: None, ids: Some(format!("{id},{id}")), name: None }).err().unwrap().0, StatusCode::BAD_REQUEST);
+        assert_eq!(archive_entries(&shared, &ArchiveQuery { prefix: None, ids: Some(uuid::Uuid::new_v4().to_string()), name: None }).err().unwrap().0, StatusCode::NOT_FOUND);
+    }
 }
 static ARCHIVE_BUILD_SLOTS: std::sync::LazyLock<Arc<tokio::sync::Semaphore>> =
     std::sync::LazyLock::new(|| Arc::new(tokio::sync::Semaphore::new(1)));
@@ -582,17 +635,8 @@ pub(super) async fn archive(
     .map_err(|_| (StatusCode::SERVICE_UNAVAILABLE, "Transfer queue timed out"))?
     .map_err(|_| (StatusCode::SERVICE_UNAVAILABLE, "Transfer service stopped"))?;
     let shared = app.0.shared.read().unwrap().clone();
-    let entries: Vec<_> = shared
-        .files
-        .iter()
-        .filter(|entry| {
-            query
-                .prefix
-                .as_ref()
-                .is_none_or(|prefix| entry.name.starts_with(&format!("{prefix}/")))
-        })
-        .cloned()
-        .collect();
+    let entries = archive_entries(&shared, &query)?;
+    let archive_name = archive_filename(&query, &entries)?;
     let total = entries
         .iter()
         .try_fold(0u64, |sum, e| sum.checked_add(e.size))
@@ -680,7 +724,7 @@ pub(super) async fn archive(
             .map_err(|_| (StatusCode::INTERNAL_SERVER_ERROR, "Cannot open archive"))?,
     );
     let stream = ReaderStream::with_capacity(file, 1024 * 1024);
-    let (guard, progress) = OutgoingGuard::start(&app, "SendSpan.zip".into(), size);
+    let (guard, progress) = OutgoingGuard::start(&app, archive_name.clone(), size);
     let paused = progress.paused.subscribe();
     let cancel = progress.cancel.clone();
     let sent = app.0.clone();
@@ -717,7 +761,7 @@ pub(super) async fn archive(
             (header::CONTENT_LENGTH, size.to_string()),
             (
                 header::CONTENT_DISPOSITION,
-                "attachment; filename=LanShare.zip".into(),
+                format!("attachment; filename*=UTF-8''{}", percent_encoding::utf8_percent_encode(&archive_name, percent_encoding::NON_ALPHANUMERIC)),
             ),
         ],
         Body::from_stream(stream),

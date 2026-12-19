@@ -1,6 +1,6 @@
 # SendSpan (LanShare core)
 
-The v1.0.0 Windows x64 release candidate is being prepared. Installers belong in GitHub Releases, not in this repository. See [v1.0.0 release notes](RELEASE_NOTES_v1.0.0.md) and [testing status](TESTING.md). The MSI is unsigned, requires WebView2 Runtime, and does not auto-update.
+The current Windows x64 test build is v1.0.1. Installers belong in GitHub Releases, not in this repository. See [testing status](TESTING.md) and the earlier [v1.0.0 release notes](RELEASE_NOTES_v1.0.0.md). The MSI is unsigned, requires WebView2 Runtime, and does not auto-update.
 
 Update information and available versions: https://spend-span-web.vercel.app/
 

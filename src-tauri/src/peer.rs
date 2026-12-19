@@ -15,6 +15,27 @@ use tokio::sync::Mutex;
 pub struct Peers(pub Mutex<HashMap<String, Peer>>);
 type Progress<'a> = Option<&'a (dyn Fn(&str, u64, u64) + Send + Sync)>;
 
+pub async fn disconnect(peers: &Peers, id: &str) {
+    let peer = peers.0.lock().await.remove(id);
+    if let Some(peer) = peer {
+        peer.control.store(2, Ordering::Release);
+        if let Some(cookie) = peer.session_cookie {
+            // Best effort: the peer may already be offline. The local session is
+            // revoked independently, and the remote health check catches that.
+            let _ = peer.client
+                .delete(format!("{}/api/session", peer.address))
+                .header(reqwest::header::COOKIE, cookie)
+                .header(reqwest::header::ORIGIN, &peer.address)
+                .send().await;
+        }
+    }
+}
+
+pub async fn disconnect_all(peers: &Peers) {
+    let ids: Vec<String> = peers.0.lock().await.keys().cloned().collect();
+    for id in ids { disconnect(peers, &id).await; }
+}
+
 #[derive(Clone)]
 pub struct Peer {
     client: reqwest::Client,
@@ -250,6 +271,7 @@ pub async fn connect_reverse(
     peers: &Peers,
     invitation: &lanshare_core::ReverseInvitation,
     name: String,
+    local_name: String,
 ) -> Result<Prepared, String> {
     let id = uuid::Uuid::new_v4().to_string();
     let device = NearbyDevice {
@@ -303,7 +325,7 @@ pub async fn connect_reverse(
     let response = client
         .post(format!("{address}/api/pair"))
         .header(reqwest::header::ORIGIN, &address)
-        .json(&serde_json::json!({"secret":invitation.secret}))
+        .json(&serde_json::json!({"secret":invitation.secret,"name":local_name}))
         .send()
         .await
         .map_err(|error| error.to_string())?
@@ -342,9 +364,8 @@ pub async fn request(
     name: &str,
     reverse: Option<lanshare_core::ReverseInvitation>,
 ) -> Result<(), String> {
-    let mut guard = peers.0.lock().await;
-    let peer = guard.get_mut(id).ok_or("Verify the nearby device first")?;
-    if peer.request.is_some() {
+    let peer = peers.0.lock().await.get(id).cloned().ok_or("Verify the nearby device first")?;
+    if peer.request.is_some() || peer.session_cookie.is_some() {
         return Err("Request already sent".into());
     }
     let name: String = name
@@ -363,7 +384,12 @@ pub async fn request(
         .error_for_status()
         .map_err(|error| error.to_string())?;
     let created: Created = response.json().await.map_err(|error| error.to_string())?;
-    peer.request = Some(Claim {
+    let mut guard = peers.0.lock().await;
+    let current = guard.get_mut(id).ok_or("Nearby connection was cancelled")?;
+    if current.address != peer.address || current.request.is_some() || current.session_cookie.is_some() {
+        return Err("Nearby connection changed; retry from the device list".into());
+    }
+    current.request = Some(Claim {
         id: created.id,
         secret: created.claim,
     });
@@ -371,8 +397,7 @@ pub async fn request(
 }
 
 pub async fn poll(peers: &Peers, id: &str) -> Result<ResultState, String> {
-    let mut guard = peers.0.lock().await;
-    let peer = guard.get_mut(id).ok_or("Verify the nearby device first")?;
+    let peer = peers.0.lock().await.get(id).cloned().ok_or("Verify the nearby device first")?;
     let claim = peer.request.as_ref().ok_or("Request access first")?;
     let response = peer
         .client
@@ -381,10 +406,25 @@ pub async fn poll(peers: &Peers, id: &str) -> Result<ResultState, String> {
         .header("x-access-claim", &claim.secret)
         .send()
         .await
-        .map_err(|error| error.to_string())?
-        .error_for_status()
         .map_err(|error| error.to_string())?;
+    if response.status() == reqwest::StatusCode::NOT_FOUND {
+        if let Some(current) = peers.0.lock().await.get_mut(id) {
+            if current.request.as_ref().is_some_and(|request| request.id == claim.id) {
+                current.request = None;
+            }
+        }
+        return Err("Access request expired. Request access again.".into());
+    }
+    let response = response.error_for_status().map_err(|error| error.to_string())?;
     let mut state: ResultState = response.json().await.map_err(|error| error.to_string())?;
+    if state.status == "denied" {
+        if let Some(current) = peers.0.lock().await.get_mut(id) {
+            if current.request.as_ref().is_some_and(|request| request.id == claim.id) {
+                current.request = None;
+            }
+        }
+        return Ok(state);
+    }
     if state.status == "approved" {
         let url = state
             .url
@@ -425,8 +465,13 @@ pub async fn poll(peers: &Peers, id: &str) -> Result<ResultState, String> {
             .and_then(|value| value.strip_prefix("__Host-lanshare="))
             .ok_or("Pairing did not return a session cookie")?;
         uuid::Uuid::parse_str(cookie).map_err(|_| "Invalid session cookie")?;
-        peer.session_cookie = Some(format!("__Host-lanshare={cookie}"));
-        peer.request = None;
+        let mut guard = peers.0.lock().await;
+        let current = guard.get_mut(id).ok_or("Nearby connection was cancelled")?;
+        if current.address != peer.address || !current.request.as_ref().is_some_and(|request| request.id == claim.id) {
+            return Err("Nearby connection changed; retry from the device list".into());
+        }
+        current.session_cookie = Some(format!("__Host-lanshare={cookie}"));
+        current.request = None;
         state.status = "connected".into();
         state.url = None;
     }
@@ -463,7 +508,16 @@ pub async fn list(peers: &Peers, id: &str) -> Result<Vec<RemoteFile>, String> {
         .session_cookie
         .as_ref()
         .ok_or("Approve the connection first")?;
-    fetch_list(&peer, cookie).await
+    match fetch_list(&peer, cookie).await {
+        Err(error) if error.contains("401 Unauthorized") => {
+            let mut guard = peers.0.lock().await;
+            if guard.get(id).and_then(|current| current.session_cookie.as_ref()) == Some(cookie) {
+                guard.remove(id);
+            }
+            Err("Connection revoked or expired on the other laptop".into())
+        }
+        result => result,
+    }
 }
 pub async fn download(
     peers: &Peers,
@@ -984,16 +1038,16 @@ mod tests {
         .unwrap();
         let invitation = server.reverse_invitation();
         let peers = Peers(Mutex::new(HashMap::new()));
-        let connected = connect_reverse(&peers, &invitation, "Other laptop".into())
+        let connected = connect_reverse(&peers, &invitation, "Other laptop".into(), "This laptop".into())
             .await
             .unwrap();
         assert!(list(&peers, &connected.id).await.unwrap().is_empty());
-        assert!(connect_reverse(&peers, &invitation, "Replay".into())
+        assert!(connect_reverse(&peers, &invitation, "Replay".into(), "This laptop".into())
             .await
             .is_err());
         let mut wrong = server.reverse_invitation();
         wrong.fingerprint = "0".repeat(64);
-        assert!(connect_reverse(&peers, &wrong, "Wrong certificate".into())
+        assert!(connect_reverse(&peers, &wrong, "Wrong certificate".into(), "This laptop".into())
             .await
             .is_err());
         server.shutdown().await;
@@ -1011,6 +1065,33 @@ mod tests {
             }
             tokio::time::sleep(Duration::from_millis(20)).await;
         }
+    }
+    #[tokio::test]
+    async fn denied_request_can_be_sent_again() {
+        let root = tempfile::tempdir().unwrap();
+        let server = lanshare_core::start(
+            "127.0.0.1:0".parse().unwrap(),
+            Vec::new(),
+            root.path().join("receive"),
+        ).await.unwrap();
+        server.set_access_enabled(true);
+        let address = server.url.split('/').take(3).collect::<Vec<_>>().join("/");
+        let cert = reqwest::Certificate::from_der(&server.certificate_der).unwrap();
+        let client = reqwest::Client::builder().no_proxy().tls_built_in_root_certs(false)
+            .add_root_certificate(cert.clone()).build().unwrap();
+        let transfer_client = reqwest::Client::builder().no_proxy().tls_built_in_root_certs(false)
+            .add_root_certificate(cert).build().unwrap();
+        let peers = Peers(Mutex::new(HashMap::from([("peer".into(), Peer {
+            client, transfer_client, address, request: None, session_cookie: None,
+            control: Arc::new(AtomicU8::new(0)), busy: Arc::new(AtomicBool::new(false)),
+        })])));
+        request(&peers, "peer", "Laptop", None).await.unwrap();
+        let first = server.status().access_requests[0].id.clone();
+        server.deny_access(&first).unwrap();
+        assert_eq!(poll(&peers, "peer").await.unwrap().status, "denied");
+        request(&peers, "peer", "Laptop", None).await.unwrap();
+        assert_eq!(server.status().access_requests.len(), 1);
+        server.shutdown().await;
     }
     #[tokio::test]
     async fn approved_native_peer_can_transfer_after_files_are_selected() {

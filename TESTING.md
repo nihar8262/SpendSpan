@@ -1,5 +1,13 @@
 # Verification record
 
+## SendSpan 1.0.1 Windows test build (19 December 2026)
+
+Installer: `target/release/bundle/msi/SendSpan_1.0.1_x64_en-US.msi` (8,306,688 bytes; SHA-256 `962FC3F20444F55452EBA07256F9DAA218F9EFDA314183510CF89E3694586349`). Optimized executable: `target/release/lanshare-desktop.exe` (19,225,088 bytes; Windows product/file version 1.0.1).
+
+This build includes the nearby discovery rescan, retry after denied or expired laptop access, peer-state race fixes, phone multi-selection, and persistent receive-folder changes currently in the worktree. The Rust workspace suite passed: 11 core unit tests, 11 HTTPS integration tests, and 3 desktop peer tests; the manual throughput test remains ignored. JavaScript syntax, nearby diagnosis, intro build, and native Nearby desktop smoke passed. The smoke check verified the local UI and IPC path, not discovery between physical laptops.
+
+Install 1.0.1 on both laptops and test discovery in both directions, revoke from either laptop, then refresh and reconnect without restarting. Record the nearby diagnostics if a device is absent. Also verify phone multi-file downloads and receive-folder persistence. The MSI is unsigned, does not bundle WebView2 Runtime, and has not been installation- or upgrade-tested here. Do not publish it as a verified public release until physical-device checks pass.
+
 ## SendSpan 0.1.15 test build (15 December 2026)
 
 Installer: `target/release/bundle/msi/SendSpan_0.1.15_x64_en-US.msi` (8,269,824 bytes; SHA-256 `08ACD73B17EBC30A4A0521045EB76E1E93174BBD85177D35A636C684606539DB`). Optimized executable: `target/release/lanshare-desktop.exe` (19,109,888 bytes; Windows product version 0.1.15).

@@ -320,6 +320,11 @@ impl Discovery {
         Ok(devices)
     }
 
+    pub fn refresh(&self) -> Result<(), String> {
+        self.stop_browsing();
+        self.begin_browsing()
+    }
+
     pub fn snapshot(&self) -> Result<ScanSnapshot, String> {
         let devices = self.nearby()?;
         let scan = self.stats.lock().unwrap();

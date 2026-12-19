@@ -579,6 +579,7 @@ fn router(app: App) -> Router {
         .route("/api/access-requests", post(request_access))
         .route("/api/access-requests/{id}", get(access_result))
         .route("/api/files", get(list))
+        .route("/api/session", axum::routing::delete(disconnect_session))
         .route("/api/files/{id}", get(transfers::download))
         .route("/api/archive", get(transfers::archive))
         .route("/api/uploads", post(transfers::create))
@@ -860,6 +861,7 @@ fn authorize(app: &App, headers: &HeaderMap, mutation: bool) -> ApiResult<String
 #[derive(Deserialize)]
 struct Pair {
     secret: String,
+    name: Option<String>,
 }
 async fn pair(State(app): State<App>, headers: HeaderMap, body: Body) -> ApiResult<Response> {
     if headers.get(header::ORIGIN).and_then(|v| v.to_str().ok()) != Some(app.0.origin.as_str()) {
@@ -915,7 +917,7 @@ async fn pair(State(app): State<App>, headers: HeaderMap, body: Body) -> ApiResu
             .map(|request| request.name.clone());
         auth.approved_pairings.remove(&input.secret);
         auth.access_requests.retain(|_, request| !matches!(&request.decision, AccessDecision::Approved(secret) if secret == &input.secret));
-        name
+        name.or_else(|| input.name.as_ref().map(|name| name.chars().filter(|ch| !ch.is_control()).take(32).collect()))
     } else {
         None
     };
@@ -945,10 +947,35 @@ async fn pair(State(app): State<App>, headers: HeaderMap, body: Body) -> ApiResu
 async fn list(State(app): State<App>) -> Json<Vec<SharedFile>> {
     Json(app.0.shared.read().unwrap().files.clone())
 }
+async fn disconnect_session(State(app): State<App>, headers: HeaderMap) -> ApiResult<StatusCode> {
+    let id = authorize(&app, &headers, true)?;
+    app.0.auth.lock().unwrap().sessions.retain(|_, session| session.id != id);
+    Ok(StatusCode::NO_CONTENT)
+}
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[tokio::test]
+    async fn disconnect_only_revokes_authenticated_session() {
+        let (_root, server) = fixture().await;
+        let mut headers = HeaderMap::new();
+        headers.insert(header::ORIGIN, server.app.0.origin.parse().unwrap());
+        assert_eq!(disconnect_session(State(server.app.clone()), headers.clone()).await.unwrap_err().0, StatusCode::UNAUTHORIZED);
+        {
+            let mut auth = server.app.0.auth.lock().unwrap();
+            for (token, id) in [("first", "one"), ("second", "two")] {
+                auth.sessions.insert(token.into(), Session {
+                    id: id.into(), name: None,
+                    expires: Instant::now() + Duration::from_secs(60),
+                });
+            }
+        }
+        headers.insert(header::COOKIE, "__Host-lanshare=first".parse().unwrap());
+        assert_eq!(disconnect_session(State(server.app.clone()), headers).await.unwrap(), StatusCode::NO_CONTENT);
+        assert_eq!(server.status().devices.len(), 1);
+        assert_eq!(server.status().devices[0].id, "two");
+    }
     #[test]
     fn physical_adapters_precede_virtual_adapters() {
         assert!(interface_priority("Ethernet") < interface_priority("vEthernet (WSL)"));

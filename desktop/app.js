@@ -65,7 +65,15 @@ async function refreshRemote(announce=false){
       row.append(label,button);remoteFiles.append(row);
     }
     if(announce&&!remoteSend.disabled&&!remoteSendFolder.disabled)remoteStatus.textContent=files.length?`${files.length} file(s) ready to receive`:'Connected. The other laptop has not shared files yet.';
-  }catch(error){if(announce&&!remoteSend.disabled&&!remoteSendFolder.disabled)remoteStatus.textContent=`Could not list files: ${String(error)}`;}
+  }catch(error){
+    if(String(error).includes('Connection revoked or expired')){
+      selectedPeer=null;peerConnected=false;waitingForAccess=false;remoteSection.hidden=true;
+      $('#peer-panel').hidden=true;$('#peer-name').textContent='';
+      $('#status').textContent='The other laptop disconnected. Select it again to reconnect.';
+      if(nearbySearching)refreshNearby();
+      setTimeout(poll,0);
+    }else if(announce&&!remoteSend.disabled&&!remoteSendFolder.disabled)remoteStatus.textContent=`Could not list files: ${String(error)}`;
+  }
 }
 remoteRefresh.addEventListener('click',()=>refreshRemote(true));
 $('#address').placeholder='192.168.1.10:0';
@@ -74,7 +82,7 @@ $('#view-guide .steps li:nth-child(2)').textContent='The app becomes available o
 $('#view-guide .steps li:nth-child(3)').textContent='For another laptop, open Nearby laptops and click Connect, then select its name in the map and compare the security code; for phones, create a QR when needed';
 $('#view-guide .steps li:nth-child(4)').textContent='On a connected laptop, choose Send files, Send folder, or Receive files; for a phone, use its browser page';
 $('#view-guide .card .hint').textContent='Stop sharing files to clear the selection without disconnecting paired devices. Use Disconnect devices from this laptop to revoke their access.';
-const releaseNotes=$('#view-guide .release');const releaseHeading=document.createElement('h4');releaseHeading.textContent='Version 1.0.0';const releaseText=document.createElement('p');releaseText.textContent='First public Windows release with the refreshed SendSpan design, two-way laptop sharing, phone browser access, transfer controls, and Nearby diagnostics. Check the website for release notes and downloads.';releaseNotes.prepend(releaseHeading,releaseText);
+const releaseNotes=$('#view-guide .release');const releaseHeading=document.createElement('h4');releaseHeading.textContent='Version 1.0.1';const releaseText=document.createElement('p');releaseText.textContent='Nearby discovery refresh now restarts the search, and declined or expired laptop access requests can be retried. Phone multi-selection and receive-folder persistence are also included. Check the website for release notes and downloads.';releaseNotes.prepend(releaseHeading,releaseText);
 function deviceIcon(kind){const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.classList.add('device-icon');svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');const use=document.createElementNS('http://www.w3.org/2000/svg','use');use.setAttribute('href',`icons.svg#${kind}`);svg.append(use);return svg;}
 const localDevice=$('.local-device');localDevice.replaceChildren(deviceIcon('laptop'));
 const localName=document.createElement('span');localName.id='local-name';localName.textContent='This laptop';
@@ -117,7 +125,7 @@ copyLink.addEventListener('click',async()=>{try{const link=$('#url').textContent
 const nearbySearch=document.createElement('input');
 nearbySearch.id='nearby-search';
 nearbySearch.type='search';
-nearbySearch.placeholder='Search nearby laptops';
+nearbySearch.placeholder='Filter discovered laptops by name';
 nearbySearch.setAttribute('aria-label','Search nearby laptops');
 $('#nearby').before(nearbySearch);
 const nearbyMap=document.createElement('div');nearbyMap.className='nearby-map';nearbyMap.setAttribute('aria-label','Nearby laptop discovery');
@@ -140,7 +148,7 @@ nameForm.addEventListener('submit',async event=>{event.preventDefault();const na
 const mapOrbits=document.createElement('div');mapOrbits.className='nearby-map-orbits';nearbyMap.append(mapOrbits,mapCenter);nearbySearch.before(nearbyMap);
 async function prepareNearbyDevice(device,button){button.disabled=true;try{const prepared=await invoke('prepare_peer',{id:device.id});selectedPeer=prepared.id;peerConnected=false;remoteSection.hidden=true;waitingForAccess=false;$('#peer-panel').hidden=false;$('#peer-name').textContent=prepared.name;$('#peer-code').textContent=prepared.code;$('#peer-request').disabled=false;$('#peer-request').hidden=false;$('#peer-status').textContent='Compare this code with the receiving laptop, then request access.';$('#peer-panel').scrollIntoView({block:'nearest'});}catch(error){$('#nearby-status').textContent=String(error);}finally{button.disabled=false;}}
 let renderedMapKey='';
-function renderNearbyMap(devices){const key=devices.slice(0,8).map(device=>`${device.id}:${device.name}`).join('|');if(key===renderedMapKey)return;renderedMapKey=key;mapOrbits.replaceChildren();for(const [index,device] of devices.slice(0,8).entries()){const orbit=document.createElement('div');orbit.className='nearby-orbit';orbit.style.setProperty('--orbit-size',`${136+index*8}px`);orbit.style.setProperty('--orbit-delay',`${index*60}ms`);const marker=document.createElement('button');marker.type='button';marker.className='nearby-marker';marker.title=`Connect to ${device.name}`;marker.setAttribute('aria-label',`Connect to ${device.name}`);marker.append(deviceIcon('laptop'));const label=document.createElement('span');label.textContent=device.name;marker.append(label);marker.addEventListener('click',()=>prepareNearbyDevice(device,marker));orbit.append(marker);mapOrbits.append(orbit);}}
+function renderNearbyMap(devices){const key=devices.slice(0,8).map(device=>`${device.id}:${device.name}:${device.address}:${device.fingerprint}`).join('|');if(key===renderedMapKey)return;renderedMapKey=key;mapOrbits.replaceChildren();for(const [index,device] of devices.slice(0,8).entries()){const orbit=document.createElement('div');orbit.className='nearby-orbit';orbit.style.setProperty('--orbit-size',`${136+index*8}px`);orbit.style.setProperty('--orbit-delay',`${index*60}ms`);const marker=document.createElement('button');marker.type='button';marker.className='nearby-marker';marker.title=`Connect to ${device.name}`;marker.setAttribute('aria-label',`Connect to ${device.name}`);marker.append(deviceIcon('laptop'));const label=document.createElement('span');label.textContent=device.name;marker.append(label);marker.addEventListener('click',()=>prepareNearbyDevice(device,marker));orbit.append(marker);mapOrbits.append(orbit);}}
 nearbySearch.addEventListener('input',()=>{if(nearbySearching)refreshNearby();});
 const disconnectAll=document.createElement('button');
 disconnectAll.className='secondary';
@@ -163,8 +171,8 @@ async function rebind(address,nextReceive){
   $('#status').textContent=result.discovery_warning?`Connection restarted; nearby discovery unavailable: ${result.discovery_warning}`:'Connection restarted. Previous devices must pair again.';
 }
 applyNetwork.addEventListener('click',async()=>{if(running&&!confirm('Changing the network address disconnects all devices. Continue?'))return;applyNetwork.disabled=true;networkStatus.textContent='Applying network address…';try{await rebind($('#address').value.trim(),receive);networkStatus.textContent=$('#status').textContent;}catch(error){networkStatus.textContent=String(error);$('#status').textContent=String(error);}finally{applyNetwork.disabled=false;controls();}});
-$('#view-settings .card:last-child .technical').textContent='Version 1.0.0';
-$('footer span:last-child').textContent='SendSpan · 1.0.0';
+$('#view-settings .card:last-child .technical').textContent='Version 1.0.1';
+$('footer span:last-child').textContent='SendSpan · 1.0.1';
 for(const button of document.querySelectorAll('.nav')){const span=button.querySelector('span[aria-hidden]');if(!span)continue;const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');const use=document.createElementNS('http://www.w3.org/2000/svg','use');use.setAttribute('href',`icons.svg#${button.dataset.view}`);svg.append(use);span.replaceChildren(svg);}
 const HISTORY_KEY='lanshare.transfer-history.v1';
 let historyItems=[];
@@ -206,7 +214,8 @@ async function refreshNearby(){
 $('#allow-access').closest('label').nextElementSibling.textContent='Nearby requests are on during sharing. Every new laptop still needs your explicit approval; turn this off to hide from requests.';
 $('#peer-request').textContent='Codes match · Request access';
 $('#peer-request').addEventListener('click',async()=>{if(!selectedPeer)return;$('#peer-request').disabled=true;try{await invoke('request_access',{id:selectedPeer});waitingForAccess=true;$('#peer-status').textContent='Waiting for the receiving laptop to approve or deny.';}catch(error){$('#peer-status').textContent=String(error);$('#peer-request').disabled=false;}});
-async function pollPeer(){if(!waitingForAccess||!selectedPeer)return;try{const result=await invoke('poll_access',{id:selectedPeer});if(result.status==='connected'){waitingForAccess=false;peerConnected=true;$('#peer-request').hidden=true;$('#peer-status').textContent='Connected securely. Use Send files or Receive files below.';remoteTitle.textContent=`Connected to ${$('#peer-name').textContent}`;remoteSection.hidden=false;await refreshRemote(true);}else if(result.status==='denied'){waitingForAccess=false;$('#peer-status').textContent='Access denied by the receiving laptop.';}}catch(error){waitingForAccess=false;$('#peer-status').textContent=String(error);}}
+let peerPollInFlight=false;
+async function pollPeer(){if(!waitingForAccess||!selectedPeer||peerPollInFlight)return;peerPollInFlight=true;const id=selectedPeer;try{const result=await invoke('poll_access',{id});if(id!==selectedPeer)return;if(result.status==='connected'){waitingForAccess=false;peerConnected=true;$('#peer-request').hidden=true;$('#peer-status').textContent='Connected securely. Use Send files or Receive files below.';remoteTitle.textContent=`Connected to ${$('#peer-name').textContent}`;remoteSection.hidden=false;await refreshRemote(true);}else if(result.status==='denied'){waitingForAccess=false;$('#peer-request').disabled=false;$('#peer-status').textContent='Access denied. You can request access again after checking with the other laptop.';}}catch(error){if(id===selectedPeer){waitingForAccess=false;$('#peer-request').disabled=false;$('#peer-status').textContent=String(error);}}finally{peerPollInFlight=false;}}
 for(const button of document.querySelectorAll('.nav'))button.addEventListener('click',()=>showView(button.dataset.view));
 function addControl(parent,tag,id,properties){const element=document.createElement(tag);element.id=id;const {ariaLabel,...rest}=properties;Object.assign(element,rest);if(ariaLabel)element.setAttribute('aria-label',ariaLabel);parent.append(element);return element;}
 const connectedCount=document.createElement('p');connectedCount.id='connected-count';connectedCount.className='meta';connectedCount.textContent='No devices connected';$('#pair').after(connectedCount);
@@ -223,7 +232,7 @@ const selectAllLabel=document.createElement('label');selectAllLabel.className='s
 selectAll.addEventListener('change',()=>{for(const check of document.querySelectorAll('#history input[type=checkbox]'))check.checked=selectAll.checked;$('#delete-selected').disabled=!selectAll.checked;});
 for(const button of document.querySelectorAll('.nav-shortcut'))button.addEventListener('click',()=>{showView(button.dataset.target);$('#receive').scrollIntoView({block:'center'});$('#folder').focus();});
 document.addEventListener('keydown',event=>{if(!event.ctrlKey||event.altKey||event.shiftKey||event.metaKey||/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName||''))return;const views={'1':'share','2':'history','3':'devices'};if(views[event.key]){event.preventDefault();showView(views[event.key]);}else if(event.key.toLowerCase()==='o'){event.preventDefault();if(!$('#pick').disabled)$('#pick').click();}});
-$('#refresh-nearby').addEventListener('click',startNearbySearch);
+$('#refresh-nearby').addEventListener('click',async()=>{if(!nearbySearching){await startNearbySearch();return;}const button=$('#refresh-nearby');button.disabled=true;$('#nearby-status').textContent='Restarting nearby search…';try{await invoke('refresh_nearby');await refreshNearby();setTimeout(()=>{if(nearbySearching)refreshNearby();},2500);}catch(error){$('#nearby-status').textContent=`Nearby refresh failed: ${error}`;}finally{button.disabled=false;}});
 function formatSize(bytes){if(bytes<1024)return `${bytes} B`;let value=bytes,index=-1;const units=['KB','MB','GB','TB'];do{value/=1024;index++;}while(value>=1024&&index<3);return `${value.toFixed(value>=10?1:2)} ${units[index]}`;}
 function formatEta(seconds){if(!Number.isFinite(seconds)||seconds<0)return 'Calculating time…';if(seconds<60)return `${Math.max(1,Math.ceil(seconds))}s left`;const minutes=Math.ceil(seconds/60);if(minutes<60)return `${minutes}m left`;const hours=Math.floor(minutes/60);return `${hours}h ${minutes%60}m left`;}
 function transferEta(key,bytes,total,paused=false){
@@ -250,7 +259,7 @@ function pairing(result){const hasLink=!!result.url&&!!result.qr;pairingVisibleU
 action('#pick',async()=>{paths=[...new Set([...paths,...await invoke('pick_files')])];renderFiles();});
 action('#add-folder',async()=>{const folder=await invoke('pick_receive');if(folder)paths=[...new Set([...paths,folder])];renderFiles();});
 action('#clear',async()=>{paths=[];renderFiles();});
-action('#folder',async()=>{const chosen=await invoke('pick_receive');if(!chosen||chosen===receive)return;if(running&&!confirm('Changing the receive folder disconnects all devices. Continue?'))return;await rebind($('#address').value.trim(),chosen);});
+action('#folder',async()=>{const chosen=await invoke('pick_receive');if(!chosen||chosen===receive)return;if(running&&!confirm('Changing the receive folder disconnects all devices. Continue?'))return;await rebind($('#address').value.trim(),chosen);await invoke('remember_receive_folder',{folder:chosen});});
 action('#start',async()=>{if(!receive)throw new Error('Choose a receive folder first');const wasOnline=running;const result=await invoke('start',{address:$('#address').value.trim(),paths,receive});running=true;sharing=true;renderFiles();if(!wasOnline)$('#allow-access').checked=true;$('#allow-access').disabled=false;$('#status').textContent=result.discovery_warning?`Sharing started; nearby discovery unavailable: ${result.discovery_warning}`:'Files are available to paired devices. Nearby requests still require approval.';refreshNearby();});
 action('#pair',async()=>{pairing(await invoke('pair_again'));$('#status').textContent='Scan this QR on one phone, or copy the link to a browser.';});
 action('#stop',async()=>{await invoke('clear_shared');sharing=false;paths=[];renderFiles();$('#status').textContent='Files removed from sharing. Paired devices remain connected and can still send to this laptop.';});
@@ -324,7 +333,7 @@ async function poll(){
       const li=document.createElement('li');const label=document.createElement('span');
       label.textContent=`${device.name||`Phone or browser ${device.id.slice(0,8)}`} · ${Math.ceil(device.expires_in/60)} min remaining `;
       const button=document.createElement('button');button.textContent='Revoke';
-      button.addEventListener('click',async()=>{button.disabled=true;label.textContent='Disconnecting…';try{await invoke('revoke',{id:device.id});li.remove();selectedPeer=null;peerConnected=false;waitingForAccess=false;remoteSection.hidden=true;$('#peer-panel').hidden=true;$('#peer-name').textContent='';$('#status').textContent='Device disconnected. Click Refresh to reconnect.';if(nearbySearching)refreshNearby();setTimeout(poll,0);}catch(error){label.textContent=`Disconnect failed: ${error}`;button.disabled=false;}});
+      button.addEventListener('click',async()=>{button.disabled=true;label.textContent='Disconnecting…';try{const peerId=peerConnected&&device.name&&remoteTitle.textContent===`Connected to ${device.name}`?selectedPeer:null;await invoke('revoke',{id:device.id,peerId});li.remove();if(peerId){selectedPeer=null;peerConnected=false;waitingForAccess=false;remoteSection.hidden=true;$('#peer-panel').hidden=true;$('#peer-name').textContent='';}$('#status').textContent='Device disconnected. Click Refresh to reconnect.';if(nearbySearching)refreshNearby();setTimeout(poll,0);}catch(error){label.textContent=`Disconnect failed: ${error}`;button.disabled=false;}});
       li.append(deviceIcon('devices'),label,button);devices.append(li);
     }
     const events=$('#events');events.replaceChildren();
@@ -333,4 +342,4 @@ async function poll(){
   }catch(error){$('#status').textContent=String(error);}finally{polling=false;}
 }
 invoke('defaults').then(async data=>{receive=data.receive;$('#receive').textContent=receive;$('#address').value=data.addresses[0]||'127.0.0.1:0';for(const address of data.addresses){const option=document.createElement('option');option.value=address;$('#addresses').append(option);}try{const result=await invoke('ensure_online',{address:$('#address').value,receive});running=true;$('#allow-access').checked=true;$('#allow-access').disabled=false;pairing(result);const savedName=localStorage.getItem('sendspan-discovery-name');if(savedName)await invoke('set_discovery_name',{name:savedName});localName.firstChild.textContent=savedName||data.name;mapName.textContent=savedName||data.name;nameInput.value=savedName||data.name;$('#status').textContent=result.discovery_warning?`Available for QR pairing; nearby discovery unavailable: ${result.discovery_warning}`:'Available nearby. Choose files whenever you are ready.';controls();}catch(error){$('#status').textContent=`Could not become available: ${error}`;}}).catch(e=>$('#status').textContent=String(e));
-$('#pair').textContent='Create phone QR & link';$('#start').textContent='Share selected files';$('#stop').textContent='Stop sharing files';setInterval(poll,2000);setInterval(pollPeer,2000);setInterval(()=>{if(!$('#view-share').hidden&&!nearbyPanel.hidden&&nearbySearching&&!document.hidden)refreshNearby();},10000);setInterval(()=>{if(peerConnected&&!$('#view-share').hidden&&!nearbyPanel.hidden&&!document.hidden)refreshRemote();},5000);controls();renderHistory();
+$('#pair').textContent='Create phone QR & link';$('#start').textContent='Share selected files';$('#stop').textContent='Stop sharing files';setInterval(poll,2000);setInterval(pollPeer,2000);setInterval(()=>{if(!$('#view-share').hidden&&!nearbyPanel.hidden&&nearbySearching&&!document.hidden)refreshNearby();},10000);setInterval(()=>{if(peerConnected&&!document.hidden)refreshRemote();},5000);controls();renderHistory();

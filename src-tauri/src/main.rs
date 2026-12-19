@@ -70,16 +70,28 @@ fn received_files(folder: String) -> Result<Vec<ReceivedFile>, String> {
     Ok(files)
 }
 #[tauri::command]
-fn defaults(discovery: tauri::State<'_, discovery::Discovery>) -> Defaults {
+fn defaults(app: tauri::AppHandle, discovery: tauri::State<'_, discovery::Discovery>) -> Defaults {
+    let fallback = dirs::download_dir()
+        .unwrap_or_else(std::env::temp_dir)
+        .join("SendSpan_Received");
+    let saved = app.path().app_config_dir().ok()
+        .and_then(|folder| std::fs::read_to_string(folder.join("receive-folder.txt")).ok())
+        .map(|value| std::path::PathBuf::from(value.trim()))
+        .filter(|folder| folder.is_dir());
     Defaults {
         addresses: lanshare_core::network_addresses(),
-        receive: dirs::download_dir()
-            .unwrap_or_else(std::env::temp_dir)
-            .join("SendSpan_Received")
-            .to_string_lossy()
-            .into_owned(),
+        receive: saved.unwrap_or(fallback).to_string_lossy().into_owned(),
         name: discovery.name(),
     }
+}
+#[tauri::command]
+fn remember_receive_folder(app: tauri::AppHandle, folder: String) -> Result<(), String> {
+    let folder = std::path::PathBuf::from(folder);
+    if !folder.is_dir() { return Err("Choose an existing receive folder".into()); }
+    let config = app.path().app_config_dir().map_err(|error| error.to_string())?;
+    std::fs::create_dir_all(&config).map_err(|error| error.to_string())?;
+    std::fs::write(config.join("receive-folder.txt"), folder.to_string_lossy().as_bytes())
+        .map_err(|error| format!("Could not save receive folder: {error}"))
 }
 #[tauri::command]
 fn set_discovery_name(
@@ -292,6 +304,10 @@ fn nearby(
     discovery.snapshot()
 }
 #[tauri::command]
+fn refresh_nearby(discovery: tauri::State<'_, discovery::Discovery>) -> Result<(), String> {
+    discovery.refresh()
+}
+#[tauri::command]
 async fn set_nearby_enabled(
     enabled: bool,
     state: tauri::State<'_, Runtime>,
@@ -425,6 +441,7 @@ async fn approve_access(
     id: String,
     state: tauri::State<'_, Runtime>,
     peers: tauri::State<'_, peer::Peers>,
+    discovery: tauri::State<'_, discovery::Discovery>,
 ) -> Result<Option<peer::Prepared>, String> {
     let guard = state.0.lock().await;
     let server = guard.as_ref().ok_or("Start sharing first")?;
@@ -438,7 +455,7 @@ async fn approve_access(
     let reverse = server.approve_access(&id).map_err(str::to_owned)?;
     drop(guard);
     match reverse {
-        Some(invitation) => peer::connect_reverse(&peers, &invitation, name)
+        Some(invitation) => peer::connect_reverse(&peers, &invitation, name, discovery.name())
             .await
             .map(Some)
             .map_err(|error| format!("Access approved, but return connection failed: {error}")),
@@ -471,17 +488,19 @@ async fn set_access_requests(
     Ok(())
 }
 #[tauri::command]
-async fn revoke(id: String, state: tauri::State<'_, Runtime>) -> Result<(), String> {
+async fn revoke(id: String, peer_id: Option<String>, state: tauri::State<'_, Runtime>, peers: tauri::State<'_, peer::Peers>) -> Result<(), String> {
     if let Some(server) = state.0.lock().await.as_ref() {
         server.revoke(&id);
     }
+    if let Some(peer_id) = peer_id { peer::disconnect(&peers, &peer_id).await; }
     Ok(())
 }
 #[tauri::command]
-async fn revoke_all(state: tauri::State<'_, Runtime>) -> Result<(), String> {
+async fn revoke_all(state: tauri::State<'_, Runtime>, peers: tauri::State<'_, peer::Peers>) -> Result<(), String> {
     if let Some(server) = state.0.lock().await.as_ref() {
         server.revoke_all();
     }
+    peer::disconnect_all(&peers).await;
     Ok(())
 }
 fn main() {
@@ -504,9 +523,11 @@ fn main() {
             pick_files,
             pick_receive,
             defaults,
+            remember_receive_folder,
             set_discovery_name,
             received_files,
             nearby,
+            refresh_nearby,
             set_nearby_enabled,
             prepare_peer,
             request_access,
