@@ -6,7 +6,7 @@ headingDeviceIcon('#view-send .page-heading h2','<rect x="7" y="2" width="10" he
 const filesEmpty=document.createElement('p');filesEmpty.className='files-empty';filesEmpty.textContent='No files shared in this session';filesEmpty.hidden=true;$('#files').after(filesEmpty);
 let listing=[],shown=0,queue=[],busy=false,paused=false,controller=null;
 const selectedDownloads=new Set();
-let launchingDownloads=false;
+let separateDownloadIndex=0;
 function archiveName(files){
   const custom=$('#zip-name').value.trim().replace(/\.zip$/i,'');
   const first=files[0]?.name.split('/').pop()?.replace(/\.[^.]+$/,'')||'SendSpan';
@@ -21,27 +21,47 @@ function updateDownloadSelection(){
   link.setAttribute('aria-disabled',String(count===0||count>64));
   link.href=count>0&&count<=64?archiveUrl(files):'#';
   link.download=archiveName(files);
-  $('#download-selected-files').disabled=count===0||count>4||launchingDownloads;
+  const separate=$('#download-selected-files');
+  separate.setAttribute('aria-disabled',String(count===0||count>4||separateDownloadIndex>=count));
+  separate.textContent=separateDownloadIndex?separateDownloadIndex>=count?'All files requested':`Download next file (${separateDownloadIndex+1}/${count})`:`Download selected files (${count})`;
+  const next=files[separateDownloadIndex];
+  separate.href=next&&count<=4?`/api/files/${encodeURIComponent(next.id)}`:'#';
+  separate.download=next?.name.split('/').pop()||'';
   $('#clear-selection').disabled=count===0;
+  $('#download-check').disabled=listing.length===0;
   const all=$('#download-all');all.href=`/api/archive?${new URLSearchParams({name:archiveName(listing)})}`;all.download=archiveName(listing);
 }
 $('#zip-name').addEventListener('input',updateDownloadSelection);
-$('#clear-selection').addEventListener('click',()=>{selectedDownloads.clear();for(const input of document.querySelectorAll('#files input[type=checkbox]'))input.checked=false;updateDownloadSelection();});
-$('#download-selected-files').addEventListener('click',async()=>{
+function selectionChanged(){separateDownloadIndex=0;updateDownloadSelection();}
+$('#clear-selection').addEventListener('click',()=>{selectedDownloads.clear();for(const input of document.querySelectorAll('#files input[type=checkbox]'))input.checked=false;selectionChanged();});
+$('#download-selected-files').addEventListener('click',event=>{
   const files=listing.filter(file=>selectedDownloads.has(file.id));
-  if(launchingDownloads||files.length===0||files.length>4)return;
-  launchingDownloads=true;updateDownloadSelection();downloadProgress.hidden=true;
-  for(const [index,file] of files.entries()){
-    const link=document.createElement('a');link.href=`/api/files/${encodeURIComponent(file.id)}`;link.download=file.name.split('/').pop();document.body.append(link);link.click();link.remove();
-    downloadState('browser',`Requested ${index+1} of ${files.length} separate downloads in Chrome. Allow multiple downloads if Chrome asks; check Chrome Downloads for progress and completion.`,`${index+1}/${files.length}`);
-    if(index+1<files.length)await new Promise(resolve=>setTimeout(resolve,1200));
-  }
-  launchingDownloads=false;updateDownloadSelection();
+  if(files.length===0||files.length>4||separateDownloadIndex>=files.length){event.preventDefault();return;}
+  const file=files[separateDownloadIndex];
+  separateDownloadIndex++;
+  downloadProgress.hidden=true;
+  downloadState('browser',`Requested ${separateDownloadIndex} of ${files.length}: ${file.name}. Check Chrome Downloads${separateDownloadIndex<files.length?'; tap Download next file when ready': ' for completion'}.`,`${separateDownloadIndex}/${files.length}`);
+  // Keep this click's native href intact until Chrome has started its download.
+  setTimeout(updateDownloadSelection,0);
 });
 $('#download-selected').addEventListener('click',event=>{
   if($('#download-selected').getAttribute('aria-disabled')==='true'){event.preventDefault();return;}
   downloadProgress.hidden=true;
   downloadState('browser',`Preparing ${selectedDownloads.size} selected files as ${archiveName(listing.filter(file=>selectedDownloads.has(file.id)))}. Chrome will show the download when preparation finishes.`,'In Chrome');
+});
+$('#download-check').addEventListener('click',async()=>{
+  const file=listing[0];if(!file)return;
+  const check=$('#download-check');check.disabled=true;
+  $('#download-percent').textContent='';
+  downloadState('checking','Checking the paired download connection…','');
+  try{
+    const response=await fetch(`/api/files/${encodeURIComponent(file.id)}`,{headers:{Range:'bytes=0-0'},cache:'no-store'});
+    if(response.status!==206)throw new Error(response.ok?`Unexpected response ${response.status}`:`Server returned ${response.status}: ${await response.text()}`);
+    const bytes=await response.arrayBuffer();
+    if(bytes.byteLength!==1)throw new Error('The test download ended before its byte arrived.');
+    downloadState('complete','Download connection works. If Chrome still shows Paused, retry from Chrome Downloads or check its site download permission.','Connection OK');
+  }catch(error){downloadState('error',`Download connection failed: ${error.message}`,'Check failed');}
+  finally{check.disabled=false;}
 });
 function showView(view){for(const element of document.querySelectorAll('.view'))element.hidden=element.id!==`view-${view}`;for(const button of document.querySelectorAll('.nav')){const active=button.dataset.view===view;button.classList.toggle('active',active);if(active)button.setAttribute('aria-current','page');else button.removeAttribute('aria-current');}}
 for(const button of document.querySelectorAll('.nav'))button.addEventListener('click',()=>showView(button.dataset.view));
@@ -119,11 +139,12 @@ function more(){
   let number=0;
   function render(node,target){
     for(const [name,child] of node.folders){const li=document.createElement('li');li.className='folder-row';const details=document.createElement('details');const summary=document.createElement('summary');const select=document.createElement('input');select.type='checkbox';select.setAttribute('aria-label',`Select folder ${name}`);select.addEventListener('click',event=>event.stopPropagation());select.addEventListener('change',()=>{for(const input of details.querySelectorAll('.file-row input[type=checkbox]')){input.checked=select.checked;input.dispatchEvent(new Event('change'));}});summary.append(select,document.createTextNode(name));details.append(summary);const children=document.createElement('ol');children.className='file-list tree-children';render(child,children);details.append(children);li.append(details);target.append(li);}
-    for(const {file,name} of node.files){const li=document.createElement('li');li.className='file-row';const select=document.createElement('input');select.type='checkbox';select.checked=selectedDownloads.has(file.id);select.setAttribute('aria-label',`Select ${name}`);select.addEventListener('change',()=>{if(select.checked)selectedDownloads.add(file.id);else selectedDownloads.delete(file.id);updateDownloadSelection();});const link=document.createElement('a');const index=document.createElement('span');index.className='file-number';index.textContent=String(++number);const title=document.createElement('span');title.textContent=name;const meta=document.createElement('small');meta.textContent=size(file.size);link.append(index,title,meta);link.href=`/api/files/${encodeURIComponent(file.id)}`;link.download=name;link.addEventListener('click',event=>downloadFile(event,link.href,name,file.size));li.append(select,link);target.append(li);}
+    for(const {file,name} of node.files){const li=document.createElement('li');li.className='file-row';const select=document.createElement('input');select.type='checkbox';select.checked=selectedDownloads.has(file.id);select.setAttribute('aria-label',`Select ${name}`);select.addEventListener('change',()=>{if(select.checked)selectedDownloads.add(file.id);else selectedDownloads.delete(file.id);selectionChanged();});const link=document.createElement('a');const index=document.createElement('span');index.className='file-number';index.textContent=String(++number);const title=document.createElement('span');title.textContent=name;const meta=document.createElement('small');meta.textContent=size(file.size);link.append(index,title,meta);link.href=`/api/files/${encodeURIComponent(file.id)}`;link.download=name;link.addEventListener('click',event=>downloadFile(event,link.href,name,file.size));li.append(select,link);target.append(li);}
   }
   render(root,list);shown=listing.length;$('#more').hidden=true;
 }
-async function refresh(){listing=await(await api('/api/files')).json();selectedDownloads.clear();updateDownloadSelection();shown=0;$('#files').replaceChildren();more();filesEmpty.hidden=listing.length>0;$('#status').textContent='Connected. Session lasts one hour.';}
+async function refresh(){listing=await(await api('/api/files')).json();selectedDownloads.clear();selectionChanged();shown=0;$('#files').replaceChildren();more();filesEmpty.hidden=listing.length>0;$('#status').textContent='Connected. Session lasts one hour.';}
+setInterval(()=>{if(listing.length===0&&!$('#view-downloads').hidden&&!document.hidden)refresh().catch(error=>$('#status').textContent=error.message);},5000);
 async function boot(){const secret=new URLSearchParams(location.hash.slice(1)).get('pair');history.replaceState(null,'','/');if(secret)await api('/api/pair',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({secret})});await refresh();}
 $('#refresh').addEventListener('click',()=>refresh().catch(e=>$('#status').textContent=e.message));$('#more').addEventListener('click',more);
 $('#download-all').addEventListener('click',event=>downloadFile(event,$('#download-all').href,$('#download-all').download,0));

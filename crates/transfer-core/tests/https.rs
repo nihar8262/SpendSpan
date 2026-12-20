@@ -411,6 +411,7 @@ async fn downloads_ranges_and_zip_preserve_bytes() {
             .status(),
         StatusCode::RANGE_NOT_SATISFIABLE
     );
+    assert!(f.server.status().events.iter().any(|event| event.message.contains("Download request failed (416")));
     let head = f
         .client
         .head(&url)
@@ -426,15 +427,25 @@ async fn downloads_ranges_and_zip_preserve_bytes() {
         .header("Cookie", &cookie)
         .send()
         .await
-        .unwrap()
-        .bytes()
-        .await
         .unwrap();
+    assert_eq!(zip.status(), StatusCode::OK);
+    let zip_length: usize = zip.headers()["content-length"].to_str().unwrap().parse().unwrap();
+    let zip = zip.bytes().await.unwrap();
+    assert_eq!(zip.len(), zip_length, "Chrome needs the complete advertised response");
     let mut archive = zip::ZipArchive::new(std::io::Cursor::new(zip)).unwrap();
     let mut entry = archive.by_name("source/report's.txt").unwrap();
     let mut bytes = Vec::new();
     std::io::Read::read_to_end(&mut entry, &mut bytes).unwrap();
     assert_eq!(bytes, b"0123456789");
+    let selected = f.client.get(format!("{}/api/archive?ids={}&name=Report.zip", f.origin, listing[0]["id"].as_str().unwrap()))
+        .header("Cookie", &cookie).send().await.unwrap();
+    assert_eq!(selected.status(), StatusCode::OK);
+    assert!(selected.headers()["content-disposition"].to_str().unwrap().contains("Report%2Ezip"));
+    let selected_length: usize = selected.headers()["content-length"].to_str().unwrap().parse().unwrap();
+    let selected_bytes = selected.bytes().await.unwrap();
+    assert_eq!(selected_bytes.len(), selected_length);
+    let selected_archive = zip::ZipArchive::new(std::io::Cursor::new(selected_bytes)).unwrap();
+    assert_eq!(selected_archive.len(), 1);
 }
 #[tokio::test]
 async fn resumable_upload_is_atomic_verified_and_idempotent() {

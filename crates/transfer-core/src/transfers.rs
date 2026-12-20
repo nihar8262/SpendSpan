@@ -36,7 +36,13 @@ impl OutgoingGuard {
 }
 impl Drop for OutgoingGuard {
     fn drop(&mut self) {
-        self.app.0.outgoing.lock().unwrap().remove(&self.id);
+        let transfer = self.app.0.outgoing.lock().unwrap().remove(&self.id);
+        if let Some(transfer) = transfer {
+            let sent = transfer.sent.load(Ordering::Relaxed);
+            if sent < transfer.total {
+                self.app.event(format!("Download stream ended early: {} ({} of {} bytes sent)", transfer.name, sent, transfer.total));
+            }
+        }
     }
 }
 

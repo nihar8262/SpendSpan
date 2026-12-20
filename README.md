@@ -1,6 +1,6 @@
 # SendSpan (LanShare core)
 
-The current Windows x64 test build is v1.0.1. Installers belong in GitHub Releases, not in this repository. See [testing status](TESTING.md) and the earlier [v1.0.0 release notes](RELEASE_NOTES_v1.0.0.md). The MSI is unsigned, requires WebView2 Runtime, and does not auto-update.
+The current local Windows x64 test build is v1.0.2, for diagnosing Android Chrome downloads. It is not a verified public release. Installers belong in GitHub Releases, not in this repository. See [testing status](TESTING.md) and the earlier [v1.0.0 release notes](RELEASE_NOTES_v1.0.0.md). The MSI is unsigned, requires WebView2 Runtime, and does not auto-update.
 
 Update information and available versions: https://spend-span-web.vercel.app/
 

@@ -1,5 +1,21 @@
 # Verification record
 
+## 1.0.2 corrected installer (20 December 2026)
+
+The first local 1.0.2 MSI was deleted before distribution and replaced by the corrected installer documented below. The desktop CSP blocked the `data:` SVG QR image, and a CSS rule hid **Create another phone QR** after a one-time code was used. The source now permits `data:` for images only and displays the re-pair button when the code is consumed. The desktop confirms the server's actual shared-file count before reporting success, while the phone page retries an initially empty file list when sharing begins later.
+
+The **optimized release executable** passed the desktop-to-browser smoke test: rendered QR, pairing, connected-device count, shared-file listing, download and upload bytes, interrupted-upload resume, revocation, and a fresh QR. The Rust HTTPS integration suite passed 11 tests (one manual throughput test ignored). Physical Android Chrome and another-laptop installation remain unverified. This corrected installer retains 1.0.2 only because the first local MSI was not distributed.
+
+## SendSpan 1.0.2 download-diagnostic test build (20 December 2026)
+
+Installer: `target/release/bundle/msi/SendSpan_1.0.2_x64_en-US.msi` (8,306,688 bytes; SHA-256 `59DD0A03D6E6CB5D1B62E9167E91B524C910DFFCA99302E0A6A737517E972027`). This is an unsigned test build, not a verified stable release.
+
+Physical Android Chrome on 1.0.1 reports Paused for single-file, selected-file, and ZIP downloads; the laptop shows no outgoing transfer. This is not reproduced by loopback HTTPS byte/range/ZIP tests or the simulated mobile-browser test. The multi-select implementation did have a separate defect: it launched delayed synthetic clicks, which are unreliable for Chrome downloads. Version 1.0.2 uses one real link tap per file and includes a one-byte Check download connection button. The desktop activity log now records rejected download requests and streams that end before their advertised length. Physical Android verification remains open.
+
+Automated verification: the Rust HTTPS download/range/ZIP integrity test, mobile-browser UI test, and native desktop smoke test passed; JavaScript syntax and `git diff --check` passed. Optimized x64 build and MSI bundling completed. The installer has not been installed or tested on a second machine here.
+
+For the next physical test, close 1.0.1, install 1.0.2, pair with a fresh QR, and share a small file. Tap Check download connection. If it fails, record the exact message and the desktop activity entry. If it passes but tapping the file still shows Paused in Chrome with no desktop activity, investigate Chrome's download permission/state on that phone; the server never received a file request. Also test Selected as ZIP and two separate files with a tap for each. Do not claim the regression fixed until all paths work on the phone.
+
 ## SendSpan 1.0.1 Windows test build (19 December 2026)
 
 Installer: `target/release/bundle/msi/SendSpan_1.0.1_x64_en-US.msi` (8,306,688 bytes; SHA-256 `962FC3F20444F55452EBA07256F9DAA218F9EFDA314183510CF89E3694586349`). Optimized executable: `target/release/lanshare-desktop.exe` (19,225,088 bytes; Windows product/file version 1.0.1).

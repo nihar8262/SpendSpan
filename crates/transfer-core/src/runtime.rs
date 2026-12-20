@@ -606,6 +606,8 @@ async fn guard(
         Duration::from_secs(120)
     };
     let protected = req.uri().path().starts_with("/api/") && !public;
+    let download_request = req.method() == axum::http::Method::GET
+        && (req.uri().path().starts_with("/api/files/") || req.uri().path() == "/api/archive");
     let session_headers = req.headers().clone();
     let Ok(_permit) = app.0.requests.clone().try_acquire_owned() else {
         return StatusCode::TOO_MANY_REQUESTS.into_response();
@@ -616,6 +618,7 @@ async fn guard(
             req.headers(),
             req.method() != axum::http::Method::GET && req.method() != axum::http::Method::HEAD,
         ) {
+            if download_request { app.event(format!("Download request rejected ({})", error.0)); }
             return error.into_response();
         }
     }
@@ -623,6 +626,9 @@ async fn guard(
         Ok(response) => response,
         Err(_) => StatusCode::REQUEST_TIMEOUT.into_response(),
     };
+    if download_request && !response.status().is_success() {
+        app.event(format!("Download request failed ({})", response.status()));
+    }
     for(name,value)in[("cache-control","no-store"),("referrer-policy","no-referrer"),("x-content-type-options","nosniff"),("content-security-policy","default-src 'self'; script-src 'self'; style-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")]{response.headers_mut().insert(header::HeaderName::from_static(name),header::HeaderValue::from_static(value));}
     if protected {
         let (parts, body) = response.into_parts();

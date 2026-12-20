@@ -37,8 +37,15 @@ try{
   const nativeDownload=android.waitForEvent('download');await android.locator('#download-all').click();await nativeDownload;
   assert.equal(await android.evaluate(()=>window.pickerCalled),false);
   assert.equal(await android.locator('#download-activity').getAttribute('data-state'),'browser');
-  await android.route('**/api/files/*',route=>route.fulfill({status:200,headers:{'content-type':'application/octet-stream','content-disposition':'attachment; filename=test.bin'},body:'test'}));
-  await android.evaluate(()=>{listing=[{id:'one',name:'one.bin',size:4},{id:'two',name:'two.bin',size:4}];more();});
+  await android.route('**/api/files/*',route=>route.fulfill({status:route.request().headers()['range']?206:200,headers:{'content-type':'application/octet-stream','content-disposition':'attachment; filename=test.bin','content-range':'bytes 0-0/4'},body:route.request().headers()['range']?'t':'test'}));
+  await android.evaluate(()=>{listing=[{id:'one',name:'one.bin',size:4},{id:'two',name:'two.bin',size:4}];more();updateDownloadSelection();});
+  await android.locator('#download-check').click();await android.waitForFunction(()=>document.querySelector('#download-status').textContent.includes('Download connection works'));
+  for(const checkbox of await android.locator('#files input[type=checkbox]').all())await checkbox.check();
+  const firstSelected=android.waitForEvent('download');await android.locator('#download-selected-files').click();assert.equal((await firstSelected).suggestedFilename(),'one.bin');
+  assert.match(await android.locator('#download-selected-files').textContent(),/Download next file \(2\/2\)/);
+  const secondSelected=android.waitForEvent('download');await android.locator('#download-selected-files').click();assert.equal((await secondSelected).suggestedFilename(),'two.bin');
+  assert.equal(await android.locator('#download-selected-files').getAttribute('aria-disabled'),'true');
+  await android.locator('#clear-selection').click();
   for(const link of await android.locator('#files a').all()){const next=android.waitForEvent('download');await link.click();await next;}
   await android.close();
   assert.deepEqual(errors,[]);console.log('Desktop History and phone folder tree, controls, and consecutive Chrome downloads passed');

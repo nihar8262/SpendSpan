@@ -114,7 +114,7 @@ input[type=checkbox]{accent-color:var(--sky-strong)}
 .connect-card .connection-visual{width:100%;height:212px}
 .connect-card #qr{margin:0}
 .connect-card #qr img{width:200px;height:200px}
-.connect-card.has-pairing #pair{display:none}
+.connect-card.has-pairing #pair[hidden]{display:none}
 @media(max-width:680px){.phone-connect-grid{grid-template-columns:1fr;gap:16px}.phone-connect-visual{min-height:212px}.phone-connect-details{gap:10px}.connect-card .connection-actions{display:grid;grid-template-columns:1fr 1fr}.connect-card .connection-actions button{min-width:0}}
 /* Static glass-like rim: no canvases, backdrop capture, or animation loop. */
 button:not(.nav):not(.text-button){
